@@ -12,33 +12,42 @@ body{font:17px -apple-system,sans-serif;margin:0;padding:calc(16px + env(safe-ar
 section{border:1px solid #8886;border-radius:14px;padding:14px;margin-bottom:16px}
 h2{font-size:19px;margin:0 0 8px}
 label{display:block;margin:8px 0}
-input,select,textarea,button{font:inherit;box-sizing:border-box;width:100%;padding:9px;border-radius:9px;border:1px solid #8888}
+input,textarea,button{font:inherit;box-sizing:border-box;width:100%;padding:9px;border-radius:9px;border:1px solid #8888}
 output{display:block;font-weight:600;white-space:pre-line;margin-top:10px}
 </style>
 </head>
 <body>
-<section><h2>Profondeur de champ</h2>
-<label>Capteur<select id="coc"><option value="0.030">Plein format</option><option value="0.025">Super 35</option><option value="0.020">APS-C</option><option value="0.015">Micro 4/3</option></select></label>
-<label>Focale (mm)<input id="f" inputmode="decimal" value="50"></label>
-<label>Ouverture (f/)<input id="n" inputmode="decimal" value="2.8"></label>
-<label>Distance du sujet (m)<input id="d" inputmode="decimal" value="3"></label>
+
+<section><h2>Capteur</h2>
+<label>Largeur du capteur L (mm)<input id="L" inputmode="decimal" value="24.9"></label>
 <output id="o1"></output></section>
 
-<section><h2>Filtre ND</h2>
-<label>Vitesse sans filtre : 1/ ... s<input id="v" inputmode="decimal" value="1000"></label>
-<label>Force du filtre (stops)<input id="s" inputmode="decimal" value="6"></label>
+<section><h2>Hyperfocale</h2>
+<label>Focale F (mm)<input id="F" inputmode="decimal" value="50"></label>
+<label>Diaph N (f/)<input id="N" inputmode="decimal" value="2.8"></label>
 <output id="o2"></output></section>
 
-<section><h2>Durée d'enregistrement</h2>
-<label>Carte (Go)<input id="go" inputmode="decimal" value="128"></label>
-<label>Débit (Mbit/s)<input id="mb" inputmode="decimal" value="400"></label>
+<section><h2>Angle de champ</h2>
 <output id="o3"></output></section>
 
-<section><h2>Timelapse</h2>
-<label>Durée du tournage (min)<input id="t" inputmode="decimal" value="60"></label>
-<label>Intervalle (s)<input id="i" inputmode="decimal" value="5"></label>
-<label>Images par seconde<input id="fps" inputmode="decimal" value="25"></label>
+<section><h2>Mired et filtres</h2>
+<label>Température actuelle (K)<input id="Ta" inputmode="decimal" value="3200"></label>
+<label>Température voulue (K)<input id="Tv" inputmode="decimal" value="5600"></label>
 <output id="o4"></output></section>
+
+<section><h2>Angle d'obturation</h2>
+<label>Cadence (images/s)<input id="C" inputmode="decimal" value="25"></label>
+<label>Angle (degrés)<input id="A" inputmode="decimal" value="180"></label>
+<output id="o5"></output>
+<label>Vitesse : 1/ ... s<input id="V" inputmode="decimal" value="50"></label>
+<output id="o6"></output></section>
+
+<section><h2>T-stop</h2>
+<label>Diaph f/<input id="fs" inputmode="decimal" value="2.8"></label>
+<label>T-stop T<input id="ts" inputmode="decimal" value="3.2"></label>
+<output id="o7"></output>
+<label>Transmittance T0 (0 à 1)<input id="t0" inputmode="decimal" value="0.77"></label>
+<output id="o8"></output></section>
 
 <section><h2>Notes</h2>
 <textarea id="notes" rows="8" placeholder="Points importants..."></textarea>
@@ -47,20 +56,42 @@ output{display:block;font-weight:600;white-space:pre-line;margin-top:10px}
 <script>
 const $=id=>document.getElementById(id);
 const num=id=>{const x=parseFloat($(id).value.replace(',','.'));return x>0?x:NaN};
-const m=x=>(x/1000).toFixed(2)+' m';
-const show=(id,ok,txt)=>$(id).textContent=ok?txt:'Entre des valeurs positives.';
+const bad='Entre des valeurs positives.';
+const FILTRES=[
+['Lee','201','Full correcteur bleu',-137,-1.6],['Lee','202','1/2 correcteur bleu',-78,-1],['Lee','203','1/4 correcteur bleu',-35,-0.6],['Lee','218','1/8 correcteur bleu',-18,-0.3],['Lee','200','Double correcteur bleu',-274,-2.6],
+['Lee','204','Full correcteur orange',159,-1],['Lee','205','1/2 correcteur orange',109,-0.6],['Lee','206','1/4 correcteur orange',64,-0.3],['Lee','223','1/8 correcteur orange',26,-0.1],
+['Rosco','3202','Full correcteur bleu',-131,-1.5],['Rosco','3203','3/4 correcteur bleu',-100,-1.3],['Rosco','3204','1/2 correcteur bleu',-68,-0.9],['Rosco','3206','1/3 correcteur bleu',-49,-0.6],['Rosco','3208','1/4 correcteur bleu',-30,-0.4],['Rosco','3216','1/8 correcteur bleu',-12,-0.3],['Rosco','3220','Double correcteur bleu',-260,-3.3],
+['Rosco','3407','Full correcteur orange',167,-1.1],['Rosco','3411','3/4 correcteur orange',131,-0.8],['Rosco','3408','1/2 correcteur orange',81,-0.5],['Rosco','3409','1/4 correcteur orange',42,-0.3],['Rosco','3410','1/8 correcteur orange',20,-0.1],
+['Rosco','3441','Full straw',160,-1],['Rosco','3442','Half straw',81,-0.5],['Rosco','3443','Quarter straw',42,-0.3],['Rosco','3444','Eighth straw',20,-0.1]];
+function proche(marque,d){
+  let best=null;
+  for(const f of FILTRES){
+    if(f[0]!==marque||Math.sign(f[3])!==Math.sign(d))continue;
+    if(!best||Math.abs(f[3]-d)<Math.abs(best[3]-d))best=f;
+  }
+  return best?`${marque} ${best[1]} - ${best[2]} (${best[3]>0?'+':''}${best[3]} mired, ${best[4]} diaph)`:marque+' : aucun filtre';
+}
 function calc(){
-  const c=+$('coc').value,f=num('f'),n=num('n'),d=num('d')*1000;
-  const H=f*f/(n*c)+f;
-  const near=d*(H-f)/(H+d-2*f), far=d<H?d*(H-f)/(H-d):Infinity;
-  show('o1',f&&n&&d>f,`Net de ${m(near)} à ${far===Infinity?"l'infini":m(far)}\nHyperfocale : ${m(H)}`);
-  const t=2**num('s')/num('v');
-  show('o2',t>0,'Vitesse avec filtre : '+(t>=1?t.toFixed(1)+' s':'1/'+Math.round(1/t)+' s'));
-  const min=num('go')*8000/num('mb')/60;
-  show('o3',min>0,`Environ ${Math.floor(min)} min`);
-  const img=Math.floor(num('t')*60/num('i'));
-  const sec=img/num('fps');
-  show('o4',sec>=0,`${img} photos\nVidéo finale : ${sec.toFixed(1)} s`);
+  const L=num('L'),F=num('F'),N=num('N');
+  const Fn=L/(2*Math.tan(20*Math.PI/180));
+  const cdc=Fn/1500;
+  $('o1').textContent=L?`Focale normale : ${Fn.toFixed(1)} mm\nCercle de confusion : ${cdc.toFixed(4)} mm`:bad;
+  const HY=F*F/(N*cdc);
+  $('o2').textContent=(L&&F&&N)?`Hyperfocale : ${Math.round(HY)} mm (${(HY/1000).toFixed(2)} m)`:bad;
+  const alpha=2*Math.atan(L/(2*F))*180/Math.PI;
+  $('o3').textContent=(L&&F)?`Angle de champ : ${alpha.toFixed(1)}°`:bad;
+  const Ta=num('Ta'),Tv=num('Tv');
+  if(Ta&&Tv){
+    const d=Math.round(1e6/Tv-1e6/Ta);
+    if(d===0)$('o4').textContent='Delta mired : 0, pas de filtre.';
+    else $('o4').textContent=`Delta mired : ${d>0?'+':''}${d}\nFiltre ${d<0?'bleu (monte la température)':'orange ou straw (baisse la température)'}\n${proche('Lee',d)}\n${proche('Rosco',d)}`;
+  }else $('o4').textContent=bad;
+  const C=num('C'),A=num('A'),V=num('V');
+  $('o5').textContent=(C&&A)?`Vitesse : 1/${Math.round(360*C/A)} s`:bad;
+  $('o6').textContent=(C&&V)?`Angle : ${(360*C/V).toFixed(1)}°`:bad;
+  const fs=num('fs'),ts=num('ts'),t0=num('t0');
+  $('o7').textContent=(fs&&ts)?`Transmittance T0 : ${((fs/ts)**2).toFixed(3)}`:bad;
+  $('o8').textContent=(fs&&t0)?`T-stop : ${(fs/Math.sqrt(t0)).toFixed(2)}`:bad;
 }
 document.addEventListener('input',calc);
 try{$('notes').value=localStorage.getItem('notes')||''}catch(e){}
